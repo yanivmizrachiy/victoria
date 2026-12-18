@@ -11,13 +11,15 @@ import {
   formatSigned,
   getAuthorityLabel,
 } from '../utils/analytics';
-import { exportRowsToCsv } from '../utils/excelService';
-import { ArrowDownUp, Download, FileSpreadsheet, Search } from 'lucide-react';
+import { exportFilteredTableToXlsx, exportRowsToCsv } from '../utils/excelService';
+import { ArrowDownUp, Bookmark, Download, FileSpreadsheet, Search } from 'lucide-react';
 
 interface QuestionnaireExplorerProps {
   records: BagrutRecord[];
   activeAuthority: AuthorityKey;
   questionnaire: '35371' | '35471';
+  watchlistCodes: string[];
+  onToggleWatchlist: (schoolCode: string) => void;
   onSelectSchool: (profile: SchoolProfile) => void;
   onExportAuthority: (authority: AuthorityKey) => void;
 }
@@ -36,6 +38,8 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
   records,
   activeAuthority,
   questionnaire,
+  watchlistCodes,
+  onToggleWatchlist,
   onSelectSchool,
   onExportAuthority,
 }) => {
@@ -46,8 +50,11 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
   const [cityFilter, setCityFilter] = useState<string>('all');
   const [minCount85, setMinCount85] = useState<number>(0);
   const [minPct85, setMinPct85] = useState<number>(0);
+  const [onlyWatchlist, setOnlyWatchlist] = useState<boolean>(false);
   const [sortKey, setSortKey] = useState<SortKey>('count85_100');
   const [sortAsc, setSortAsc] = useState<boolean>(false);
+
+  const watchlistSet = useMemo(() => new Set(watchlistCodes), [watchlistCodes]);
 
   const is371 = questionnaire === '35371';
   const shortCode = is371 ? '371' : '471';
@@ -97,6 +104,7 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
         if (cityFilter !== 'all' && rec.city !== cityFilter) return false;
         if (rec.count85_100 < minCount85) return false;
         if (rec.pct85_100 * 100 < minPct85) return false;
+        if (onlyWatchlist && !watchlistSet.has(rec.schoolCode)) return false;
         return true;
       })
       .sort((a, b) => {
@@ -131,6 +139,8 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
     cityFilter,
     minCount85,
     minPct85,
+    onlyWatchlist,
+    watchlistSet,
     sortKey,
     sortAsc,
   ]);
@@ -164,8 +174,8 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
     setMinPct85(pctMin);
   };
 
-  const handleExportCsv = () => {
-    const csvRows = filtered.map(({ rec, nextTrackCount, topTrackCount }) => {
+  const buildExportRows = () =>
+    filtered.map(({ rec, nextTrackCount, topTrackCount }) => {
       const base: Record<string, string | number> = {
         'סמל מוסד': rec.schoolCode,
         'שם מוסד': rec.schoolName,
@@ -189,8 +199,19 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
       }
       return base;
     });
+
+  const handleExportCsv = () => {
     const slug = activeAuthority === 'manhi' ? 'מנחי' : 'מחוז_ירושלים';
-    exportRowsToCsv(csvRows, `רשימת_מוסדות_${shortCode}_${slug}.csv`);
+    exportRowsToCsv(buildExportRows(), `רשימת_מוסדות_${shortCode}_${slug}.csv`);
+  };
+
+  const handleExportFilteredXlsx = () => {
+    const slug = activeAuthority === 'manhi' ? 'מנחי' : 'מחוז_ירושלים';
+    exportFilteredTableToXlsx(
+      buildExportRows(),
+      `רשימת ${shortCode} מסוננת`,
+      `רשימת_מוסדות_${shortCode}_מסוננת_${slug}.xlsx`
+    );
   };
 
   return (
@@ -216,11 +237,21 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
+            disabled={filtered.length === 0}
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
-            <span>ייצוא רשימה מסוננת (.csv)</span>
+            <span>ייצוא מסונן (.csv)</span>
+          </button>
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={handleExportFilteredXlsx}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+            <span>ייצוא מסונן (.xlsx)</span>
           </button>
           <button
             type="button"
@@ -281,6 +312,18 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
               }`}
             >
               מוקד קידום (10+ וגם ≥70%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setOnlyWatchlist((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                onlyWatchlist
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <Bookmark className="h-3 w-3" />
+              <span>נבחרים למעקב ({watchlistCodes.length})</span>
             </button>
           </div>
 
@@ -375,7 +418,7 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
               className="font-mono-num w-16 rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-900"
             />
           </label>
-          {(search || sectorFilter !== 'all' || affiliationFilter !== 'all' || supervisionFilter !== 'all' || cityFilter !== 'all' || minCount85 > 0 || minPct85 > 0) && (
+          {(search || sectorFilter !== 'all' || affiliationFilter !== 'all' || supervisionFilter !== 'all' || cityFilter !== 'all' || minCount85 > 0 || minPct85 > 0 || onlyWatchlist) && (
             <button
               type="button"
               onClick={() => {
@@ -386,6 +429,7 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
                 setCityFilter('all');
                 setMinCount85(0);
                 setMinPct85(0);
+                setOnlyWatchlist(false);
               }}
               className="text-xs font-medium text-blue-700 hover:underline cursor-pointer"
             >
@@ -395,12 +439,128 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
         </div>
       </div>
 
-      {/* High-Density Data Table */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      {/* Mobile Sort Bar */}
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 md:hidden">
+        <label className="flex flex-1 items-center gap-2 text-xs text-slate-600">
+          <span className="shrink-0">מיון:</span>
+          <select
+            value={sortKey}
+            onChange={(e) => {
+              const next = e.target.value as SortKey;
+              setSortKey(next);
+              setSortAsc(next === 'schoolName');
+            }}
+            aria-label="מיון רשימת מוסדות"
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+          >
+            <option value="count85_100">מס׳ מצטיינים (85–100%)</option>
+            <option value="pct85_100">שיעור הצטיינות (%)</option>
+            <option value="examinees">מס׳ נבחנים ב-{shortCode}</option>
+            <option value="examAvg">ממוצע בחינה</option>
+            <option value="examAnnualDiff">פער בחינה-שנתי</option>
+            <option value="nextTrackCount">נבחני {nextShortCode}</option>
+            <option value="schoolName">שם מוסד (א-ת)</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={() => setSortAsc((v) => !v)}
+          className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer"
+        >
+          <ArrowDownUp className="h-3.5 w-3.5" />
+          <span>{sortAsc ? 'עולה' : 'יורד'}</span>
+        </button>
+      </div>
+
+      {/* Mobile Card List */}
+      <div className="space-y-3 md:hidden">
+        {filtered.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500">
+            לא נמצאו מוסדות התואמים את הסינון הנוכחי. נסו להנמיך את סף המצטיינים או לאפס מסננים.
+          </div>
+        ) : (
+          filtered.map(({ profile, rec, nextTrackCount, nextTrackPct85, topTrackCount }) => {
+            const highPct = rec.pct85_100 >= 0.7;
+            const isSaved = watchlistSet.has(rec.schoolCode);
+            return (
+              <div
+                key={rec.schoolCode}
+                onClick={() => onSelectSchool(profile)}
+                className="rounded-xl border border-slate-200 bg-white p-4 transition-colors active:bg-blue-50/40 cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900">
+                      {rec.schoolName}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">
+                      <span className="font-mono-num">{rec.schoolCode}</span> · {rec.city} · {rec.district}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {rec.sector} · {rec.affiliation} · {rec.supervision}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={isSaved ? 'הסר מרשימת מעקב' : 'הוסף לרשימת מעקב'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleWatchlist(rec.schoolCode);
+                    }}
+                    className={`min-h-10 min-w-10 flex shrink-0 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                      isSaved
+                        ? 'bg-amber-50 text-amber-600'
+                        : 'text-slate-300 hover:bg-slate-100 hover:text-slate-600'
+                    }`}
+                  >
+                    <Bookmark className="h-4 w-4" fill={isSaved ? 'currentColor' : 'none'} />
+                  </button>
+                </div>
+
+                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 font-mono-num text-xs">
+                  <div>
+                    <div className="font-sans text-[11px] text-slate-500">מצטיינים 85+</div>
+                    <div className={`mt-0.5 text-sm font-semibold ${highPct ? 'text-emerald-700' : 'text-blue-700'}`}>
+                      {rec.count85_100} ({formatPct(rec.pct85_100, 0)})
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-sans text-[11px] text-slate-500">נבחני {shortCode}</div>
+                    <div className="mt-0.5 text-sm font-semibold text-slate-900">
+                      {rec.examinees}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-sans text-[11px] text-slate-500">ממוצע בחינה</div>
+                    <div className="mt-0.5 text-sm font-semibold text-slate-900">
+                      {formatNum(rec.examAvg)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono-num text-slate-500">
+                  <span>
+                    שנתי {formatNum(rec.annualAvg)} ({formatSigned(rec.examAnnualDiff)})
+                  </span>
+                  <span>
+                    ב-{nextShortCode}: {nextTrackCount}
+                    {nextTrackPct85 !== null ? ` (${formatPct(nextTrackPct85, 0)})` : ''}
+                    {is371 && topTrackCount > 0 ? ` · 571: ${topTrackCount}` : ''}
+                  </span>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* High-Density Data Table (Tablet/Desktop) */}
+      <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white md:block">
         <div className="overflow-x-auto">
           <table className="w-full text-right text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                <th className="w-10 px-3 py-3 font-medium text-center">מעקב</th>
                 <th className="px-4 py-3 font-medium">סמל מוסד</th>
                 <th className="px-4 py-3 font-medium">
                   <button
@@ -478,19 +638,46 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-sm text-slate-500">
+                  <td colSpan={10} className="px-4 py-12 text-center text-sm text-slate-500">
                     לא נמצאו מוסדות התואמים את הסינון הנוכחי. נסו להנמיך את סף המצטיינים או לאפס מסננים.
                   </td>
                 </tr>
               ) : (
                 filtered.map(({ profile, rec, nextTrackCount, nextTrackPct85, topTrackCount }) => {
                   const highPct = rec.pct85_100 >= 0.7;
+                  const isSaved = watchlistSet.has(rec.schoolCode);
+                  const multiDelta =
+                    rec.examAvg !== null && rec.multiYearExamAvg !== null
+                      ? rec.examAvg - rec.multiYearExamAvg
+                      : null;
                   return (
                     <tr
                       key={rec.schoolCode}
                       onClick={() => onSelectSchool(profile)}
                       className="cursor-pointer transition-colors hover:bg-blue-50/40"
                     >
+                      <td
+                        className="px-3 py-3 text-center"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleWatchlist(rec.schoolCode);
+                        }}
+                      >
+                        <button
+                          type="button"
+                          aria-label={isSaved ? 'הסר מרשימת מעקב' : 'הוסף לרשימת מעקב'}
+                          className={`rounded-md p-1 transition-colors cursor-pointer ${
+                            isSaved
+                              ? 'text-amber-600 hover:bg-amber-50'
+                              : 'text-slate-300 hover:bg-slate-100 hover:text-slate-600'
+                          }`}
+                        >
+                          <Bookmark
+                            className="h-4 w-4"
+                            fill={isSaved ? 'currentColor' : 'none'}
+                          />
+                        </button>
+                      </td>
                       <td className="px-4 py-3 font-mono-num text-slate-500">
                         {rec.schoolCode}
                       </td>
@@ -537,10 +724,19 @@ export const QuestionnaireExplorer: React.FC<QuestionnaireExplorerProps> = ({
                         </div>
                       </td>
                       <td className="px-4 py-3 text-left font-mono-num text-slate-800">
-                        {formatNum(rec.examAvg)}{' '}
+                        <span>{formatNum(rec.examAvg)}</span>{' '}
                         <span className="text-[11px] text-slate-400">
                           ({formatNum(rec.multiYearExamAvg)})
                         </span>
+                        {multiDelta !== null && Math.abs(multiDelta) >= 3 && (
+                          <div
+                            className={`text-[10px] ${
+                              multiDelta > 0 ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {formatSigned(multiDelta)} מול רב-שנתי
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-left font-mono-num">
                         <span className="text-slate-700">{formatNum(rec.annualAvg)}</span>{' '}

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BagrutRecord } from '../types/bagrut';
 import { parseUploadedExcelFiles } from '../utils/excelService';
 import { RotateCcw, Upload, X } from 'lucide-react';
@@ -22,6 +22,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -66,7 +75,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       aria-label="טעינת קבצי אקסל"
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
@@ -82,9 +91,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="סגור"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            className="min-h-10 min-w-10 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 

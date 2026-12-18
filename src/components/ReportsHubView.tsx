@@ -13,19 +13,26 @@ import {
 import {
   exportAuthorityWorkbook,
   exportRowsToCsv,
+  exportWatchlistWorkbook,
 } from '../utils/excelService';
-import { Download, FileSpreadsheet, Printer } from 'lucide-react';
+import { Bookmark, Download, FileSpreadsheet, Printer } from 'lucide-react';
 
 interface ReportsHubViewProps {
   records: BagrutRecord[];
   manhiSummary: AuthoritySummary;
   districtSummary: AuthoritySummary;
+  manhiWatchlist: string[];
+  districtWatchlist: string[];
+  onClearWatchlist: (authority: AuthorityKey) => void;
 }
 
 export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
   records,
   manhiSummary,
   districtSummary,
+  manhiWatchlist,
+  districtWatchlist,
+  onClearWatchlist,
 }) => {
   const handleCsvExport = (
     authority: AuthorityKey,
@@ -103,7 +110,7 @@ export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
     const q571 = summary.byQ['35571'];
 
     return (
-      <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6">
+      <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
         <div>
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
             <div>
@@ -118,7 +125,7 @@ export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
           </div>
 
           {/* Summary Metrics */}
-          <div className="mt-5 grid grid-cols-3 gap-4 border-b border-slate-100 pb-5 font-mono-num">
+          <div className="mt-5 grid grid-cols-1 gap-3 border-b border-slate-100 pb-5 font-mono-num sm:grid-cols-3 sm:gap-4">
             <div>
               <div className="font-sans text-[11px] text-slate-500">שאלון 371 (85+)</div>
               <div className="mt-1 text-lg font-semibold text-slate-900">
@@ -171,17 +178,17 @@ export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
           <button
             type="button"
             onClick={() => exportAuthorityWorkbook(records, authority)}
-            className={`flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium text-white transition-colors cursor-pointer ${accentClass}`}
+            className={`flex min-h-10 w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium text-white transition-colors cursor-pointer ${accentClass}`}
           >
             <FileSpreadsheet className="h-4 w-4" />
             <span>הורד דוח אקסל מלא — {title} (.xlsx)</span>
           </button>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <button
               type="button"
               onClick={() => handleCsvExport(authority, '35371')}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>CSV 371</span>
@@ -189,7 +196,7 @@ export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
             <button
               type="button"
               onClick={() => handleCsvExport(authority, '35471')}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>CSV 471</span>
@@ -197,12 +204,60 @@ export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
             <button
               type="button"
               onClick={() => handleCsvExport(authority, 'consolidated')}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>CSV משולב</span>
             </button>
           </div>
+
+          {(() => {
+            const list = authority === 'manhi' ? manhiWatchlist : districtWatchlist;
+            const listSet = new Set(list);
+            const selectedNames = list.length > 0
+              ? buildSchoolProfiles(records, authority)
+                  .filter((p) => listSet.has(p.schoolCode))
+                  .map((p) => p.schoolName)
+              : [];
+            const previewNames = selectedNames.slice(0, 4).join(' · ');
+            const remaining = Math.max(0, selectedNames.length - 4);
+            return (
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  disabled={list.length === 0}
+                  onClick={() => exportWatchlistWorkbook(records, authority, list)}
+                  className={`flex w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-xs font-medium transition-colors ${
+                    list.length > 0
+                      ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 cursor-pointer'
+                      : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <Bookmark className="h-3.5 w-3.5" />
+                  <span>
+                    {list.length > 0
+                      ? `הורד רשימת מוסדות נבחרים למעקב (${list.length} מוסדות · .xlsx)`
+                      : 'אין מוסדות מסומנים למעקב ברשות זו (ניתן לסמן בטבלאות)'}
+                  </span>
+                </button>
+                {list.length > 0 && (
+                  <div className="flex items-center justify-between gap-3 px-1 text-[11px] text-slate-500">
+                    <span className="truncate">
+                      {previewNames}
+                      {remaining > 0 ? ` (+${remaining} נוספים)` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onClearWatchlist(authority)}
+                      className="shrink-0 font-medium text-rose-700 hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      נקה רשימה
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
     );
@@ -219,14 +274,22 @@ export const ReportsHubView: React.FC<ReportsHubViewProps> = ({
             מרכז דוחות נפרדים — מנח״י ומחוז ירושלים
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            כל קובץ מיוצא בנפרד וללא איחוד בין העיר ירושלים למחוז ירושלים, כך שניתן להעביר דוח נקי לכל גורם.
+            כל קובץ מיוצא בנפרד וללא איחוד בין העיר ירושלים למחוז ירושלים, כך שניתן להעביר דוח נקי לכל גורם.{' '}
+            <a
+              href="https://drive.google.com/drive/folders/1iucanmLBX-bmp7h0FDM5rFUBtNyspRh3?usp=sharing"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-700 hover:underline"
+            >
+              פתיחת תיקיית קבצי המקור ב-Google Drive
+            </a>
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => window.print()}
-          className="no-print inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+          className="no-print inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer sm:w-auto"
         >
           <Printer className="h-4 w-4" />
           <span>הדפסה / שמירה כ-PDF</span>

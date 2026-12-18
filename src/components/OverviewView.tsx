@@ -9,6 +9,7 @@ import {
 import {
   ALL_QUESTIONNAIRES,
   buildSchoolProfiles,
+  FIRST_TIME_EXAM_STATUS,
   formatNum,
   formatPct,
   formatSigned,
@@ -20,6 +21,7 @@ import { ArrowUpLeft, FileSpreadsheet } from 'lucide-react';
 interface OverviewViewProps {
   records: BagrutRecord[];
   activeAuthority: AuthorityKey;
+  isCustomDataset: boolean;
   manhiSummary: AuthoritySummary;
   districtSummary: AuthoritySummary;
   onSelectSchool: (profile: SchoolProfile) => void;
@@ -30,6 +32,7 @@ interface OverviewViewProps {
 export const OverviewView: React.FC<OverviewViewProps> = ({
   records,
   activeAuthority,
+  isCustomDataset,
   manhiSummary,
   districtSummary,
   onSelectSchool,
@@ -38,6 +41,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 }) => {
   const [scatterQ, setScatterQ] = useState<'35371' | '35471'>('35371');
   const [hoveredSchoolCode, setHoveredSchoolCode] = useState<string | null>(null);
+  const [sim3to4Pct, setSim3to4Pct] = useState<number>(35);
+  const [sim4to5Pct, setSim4to5Pct] = useState<number>(35);
+  const [trendQ, setTrendQ] = useState<'35371' | '35471'>('35371');
 
   const activeSummary =
     activeAuthority === 'manhi' ? manhiSummary : districtSummary;
@@ -110,6 +116,47 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     [profiles]
   );
 
+  // Multi-year leaps and magen-exam gap diagnostics (minimum 10 examinees for statistical stability)
+  const topImproved = useMemo(
+    () =>
+      profiles
+        .filter((p) => {
+          const r = p.byQ[trendQ];
+          return r && r.examinees >= 10 && r.examAvg !== null && r.multiYearExamAvg !== null;
+        })
+        .map((p) => {
+          const r = p.byQ[trendQ]!;
+          return {
+            profile: p,
+            rec: r,
+            delta: r.examAvg! - r.multiYearExamAvg!,
+          };
+        })
+        .sort((a, b) => b.delta - a.delta)
+        .slice(0, 5),
+    [profiles, trendQ]
+  );
+
+  const sharpestGaps = useMemo(
+    () =>
+      profiles
+        .filter((p) => {
+          const r = p.byQ[trendQ];
+          return r && r.examinees >= 10 && r.examAnnualDiff !== null;
+        })
+        .map((p) => {
+          const r = p.byQ[trendQ]!;
+          return {
+            profile: p,
+            rec: r,
+            gap: r.examAnnualDiff!,
+          };
+        })
+        .sort((a, b) => a.gap - b.gap)
+        .slice(0, 5),
+    [profiles, trendQ]
+  );
+
   // Scatter data for activeAuthority & selected questionnaire (371 or 471)
   const scatterPoints = useMemo(() => {
     return profiles
@@ -173,11 +220,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             שמהווים פוטנציאל מובהק לקידום לרמת 4 או 5 יחידות לימוד. הנתונים מוצגים בנפרד ממחוזות אחרים.
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex w-full shrink-0 items-center gap-3 sm:w-auto">
           <button
             type="button"
             onClick={() => onExportAuthority(activeAuthority)}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800 whitespace-nowrap shrink-0 cursor-pointer sm:w-auto"
           >
             <FileSpreadsheet className="h-4 w-4" />
             <span>ייצוא דוח {activeAuthority === 'manhi' ? 'מנח"י' : 'מחוז ירושלים'} (.xlsx)</span>
@@ -825,37 +872,322 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
+      {/* Deep Research Modules: Unit Upgrade Simulator + Multi-Year & Magen Gap */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* What-If Level Mobility Simulator */}
+        <div className="rounded-xl border border-slate-200 bg-white p-6 lg:col-span-5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-display text-base font-semibold text-slate-900">
+                סימולטור ניוד רמות — השפעת קידום מצטייני י״א
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                הדמיה כמותית של מעבר אחוז ממצטייני 85–100% מ-3 ל-4 יח״ל ומ-4 ל-5 יח״ל ב{getAuthorityLabel(activeAuthority)}
+              </p>
+            </div>
+            {(sim3to4Pct !== 0 || sim4to5Pct !== 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSim3to4Pct(0);
+                  setSim4to5Pct(0);
+                }}
+                className="shrink-0 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+              >
+                איפוס הדמיה (0%)
+              </button>
+            )}
+          </div>
+
+          {(() => {
+            const moved3to4 = Math.round((q371.total85_100 * sim3to4Pct) / 100);
+            const moved4to5 = Math.round((q471.total85_100 * sim4to5Pct) / 100);
+            const tot = activeSummary.total11Examinees || 1;
+            const delta3 = -moved3to4;
+            const delta4 = moved3to4 - moved4to5;
+            const delta5 = moved4to5;
+            const proj3 = Math.max(0, q371.totalExaminees + delta3);
+            const proj4 = Math.max(0, q471.totalExaminees + delta4);
+            const proj5 = q571.totalExaminees + delta5;
+
+            return (
+              <div className="mt-5 space-y-5">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-700">שיעור קידום ממצטייני 371 (מתוך {q371.total85_100}) ל-4 יח״ל</span>
+                    <span className="font-mono-num font-semibold text-blue-700">
+                      {sim3to4Pct}% ({moved3to4} תלמידים)
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={sim3to4Pct}
+                    onChange={(e) => setSim3to4Pct(Number(e.target.value))}
+                    aria-label="אחוז קידום מצטייני 371 ל-4 יחידות"
+                    className="h-2.5 w-full accent-blue-700 cursor-pointer sm:h-2"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-700">שיעור קידום ממצטייני 471 (מתוך {q471.total85_100}) ל-5 יח״ל</span>
+                    <span className="font-mono-num font-semibold text-teal-700">
+                      {sim4to5Pct}% ({moved4to5} תלמידים)
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={sim4to5Pct}
+                    onChange={(e) => setSim4to5Pct(Number(e.target.value))}
+                    aria-label="אחוז קידום מצטייני 471 ל-5 יחידות"
+                    className="h-2.5 w-full accent-teal-700 cursor-pointer sm:h-2"
+                  />
+                </div>
+
+                <div className="space-y-2 border-t border-slate-100 pt-4">
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span>מצב קיים (3 / 4 / 5 יח״ל)</span>
+                    <span className="font-mono-num">
+                      {formatPct(share3, 1)} · {formatPct(share4, 1)} · {formatPct(share5, 1)}
+                    </span>
+                  </div>
+                  <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div style={{ width: `${share3 * 100}%` }} className="bg-amber-400" />
+                    <div style={{ width: `${share4 * 100}%` }} className="bg-blue-500" />
+                    <div style={{ width: `${share5 * 100}%` }} className="bg-emerald-500" />
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between text-xs font-medium text-slate-900">
+                    <span>תחזית לאחר ניוד</span>
+                    <span className="font-mono-num">
+                      {formatPct(proj3 / tot, 1)} · {formatPct(proj4 / tot, 1)} · {formatPct(proj5 / tot, 1)}
+                    </span>
+                  </div>
+                  <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div style={{ width: `${(proj3 / tot) * 100}%` }} className="bg-amber-500" />
+                    <div style={{ width: `${(proj4 / tot) * 100}%` }} className="bg-blue-700" />
+                    <div style={{ width: `${(proj5 / tot) * 100}%` }} className="bg-emerald-600" />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono-num text-[11px] text-slate-600">
+                    <span>
+                      3 יח״ל: {proj3.toLocaleString('he-IL')}
+                      {delta3 !== 0 && (
+                        <span className="text-slate-400"> ({delta3 > 0 ? `+${delta3}` : delta3})</span>
+                      )}
+                    </span>
+                    <span>
+                      4 יח״ל: {proj4.toLocaleString('he-IL')}
+                      {delta4 !== 0 && (
+                        <span className={delta4 > 0 ? 'text-blue-700' : 'text-slate-400'}>
+                          {' '}({delta4 > 0 ? `+${delta4}` : delta4})
+                        </span>
+                      )}
+                    </span>
+                    <span>
+                      5 יח״ל: {proj5.toLocaleString('he-IL')}
+                      {delta5 !== 0 && (
+                        <span className="text-emerald-700"> (+{delta5})</span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* Multi-Year Leaps & Magen-Exam Gap */}
+        <div className="rounded-xl border border-slate-200 bg-white p-6 lg:col-span-7">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="font-display text-base font-semibold text-slate-900">
+                מגמות רב-שנתיות ופער בין ציון בחינה לציון שנתי (מגן)
+              </h3>
+              <p className="text-xs text-slate-500">
+                מוסדות עם לפחות 10 נבחנים — זינוק חד מול ממוצע רב-שנתי לצד הפערים הבולטים ביותר בין המגן לבחינה
+              </p>
+            </div>
+            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTrendQ('35371')}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  trendQ === '35371'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                שאלון 371
+              </button>
+              <button
+                type="button"
+                onClick={() => setTrendQ('35471')}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  trendQ === '35471'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                שאלון 471
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div>
+              <div className="border-b border-slate-200 pb-2 text-xs font-semibold text-emerald-800">
+                זינוק חיובי בממוצע הבחינה מול רב-שנתי
+              </div>
+              <div className="divide-y divide-slate-100">
+                {topImproved.map(({ profile, rec, delta }) => (
+                  <button
+                    key={profile.schoolCode}
+                    type="button"
+                    onClick={() => onSelectSchool(profile)}
+                    className="flex w-full items-center justify-between gap-2 py-2.5 text-right hover:bg-slate-50 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-slate-900">
+                        {profile.schoolName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono-num">
+                        {rec.examinees} נבחנים · בחינה {formatNum(rec.examAvg)} (רב-שנתי {formatNum(rec.multiYearExamAvg)})
+                      </div>
+                    </div>
+                    <span className="font-mono-num shrink-0 text-xs font-semibold text-emerald-700">
+                      {formatSigned(delta)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="border-b border-slate-200 pb-2 text-xs font-semibold text-rose-800">
+                פער חד בין ציון בחינה לציון שנתי (בחינה פחות שנתי)
+              </div>
+              <div className="divide-y divide-slate-100">
+                {sharpestGaps.map(({ profile, rec, gap }) => (
+                  <button
+                    key={profile.schoolCode}
+                    type="button"
+                    onClick={() => onSelectSchool(profile)}
+                    className="flex w-full items-center justify-between gap-2 py-2.5 text-right hover:bg-slate-50 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-slate-900">
+                        {profile.schoolName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono-num">
+                        {rec.examinees} נבחנים · בחינה {formatNum(rec.examAvg)} מול שנתי {formatNum(rec.annualAvg)}
+                      </div>
+                    </div>
+                    <span className="font-mono-num shrink-0 text-xs font-semibold text-rose-700">
+                      {formatSigned(gap)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Macro Side-by-Side Benchmark Table (Manhi vs Jerusalem District) */}
-      <div className="rounded-xl border border-slate-200 bg-white p-6">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-display text-base font-semibold text-slate-900">
               השוואת מדדי מאקרו: מנח״י (העיר ירושלים) מול מחוז ירושלים
             </h3>
             <p className="text-xs text-slate-500">
-              טבלת השוואה מסכמת בין שתי היחידות ללא ערבוב רשומות המוסדות — להבנת פערי שיעורי ההצטיינות והפער בין ציון בחינה לשנתי
+              {isCustomDataset
+                ? 'טבלת השוואה מסכמת בין שתי היחידות ללא ערבוב רשומות המוסדות'
+                : 'טבלת השוואה מסכמת בין שתי היחידות ללא ערבוב רשומות המוסדות — כולל שיעור הנבחנים לראשונה מתוך גיליון ״תמונה מחוזית״'}
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigateTab('reports')}
-            className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+            className="self-start text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer sm:self-auto"
           >
             למרכז ייצוא הדוחות הנפרדים ←
           </button>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
+        {/* Mobile Macro Comparison Cards */}
+        <div className="mt-4 divide-y divide-slate-200 md:hidden">
+          {ALL_QUESTIONNAIRES.map((q: QuestionnaireCode) => {
+            const m = manhiSummary.byQ[q];
+            const d = districtSummary.byQ[q];
+            const mStatus = FIRST_TIME_EXAM_STATUS.manhi[q];
+            const dStatus = FIRST_TIME_EXAM_STATUS.jerusalem_district[q];
+            const meta = QUESTIONNAIRE_META[q];
+            return (
+              <div key={q} className="py-3.5 first:pt-1 last:pb-1 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-900">
+                    שאלון {meta.shortCode} ({meta.units} יח״ל · {meta.gradeLevel})
+                  </span>
+                  <span className="font-mono-num text-[11px] text-slate-500">
+                    מנח״י {m.schoolCount} מוסדות · מחוז {d.schoolCount}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs font-mono-num">
+                  <div className="rounded-lg bg-slate-50 p-2.5">
+                    <div className="font-sans text-[11px] font-medium text-slate-500">מנח״י (העיר י-ם)</div>
+                    <div className="mt-1 font-semibold text-blue-700">
+                      {m.total85_100.toLocaleString('he-IL')} ({formatPct(m.pct85_100)})
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-600">
+                      נבחנים: {m.totalExaminees.toLocaleString('he-IL')}
+                      {!isCustomDataset && ` · ${mStatus.firstTimePct}%`}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      ממוצע {formatNum(m.weightedExamAvg)} ({formatSigned(m.weightedGap)})
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-2.5">
+                    <div className="font-sans text-[11px] font-medium text-slate-500">מחוז ירושלים</div>
+                    <div className="mt-1 font-semibold text-teal-700">
+                      {d.total85_100.toLocaleString('he-IL')} ({formatPct(d.pct85_100)})
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-600">
+                      נבחנים: {d.totalExaminees.toLocaleString('he-IL')}
+                      {!isCustomDataset && ` · ${dStatus.firstTimePct}%`}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      ממוצע {formatNum(d.weightedExamAvg)} ({formatSigned(d.weightedGap)})
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Macro Table */}
+        <div className="mt-4 hidden overflow-x-auto md:block">
           <table className="w-full text-right text-xs">
             <thead>
               <tr className="border-b border-slate-200 text-slate-500">
                 <th className="py-2.5 font-medium">שאלון</th>
                 <th className="py-2.5 text-left font-medium">מנח״י: מוסדות</th>
-                <th className="py-2.5 text-left font-medium">מנח״י: נבחנים</th>
+                <th className="py-2.5 text-left font-medium">
+                  {isCustomDataset ? 'מנח״י: נבחנים' : 'מנח״י: נבחנים (% לראשונה)'}
+                </th>
                 <th className="py-2.5 text-left font-medium">מנח״י: מצטיינים 85+</th>
                 <th className="py-2.5 text-left font-medium">מנח״י: ממוצע (פער)</th>
                 <th className="py-2.5 text-left font-medium border-r border-slate-200 pr-4">מחוז י-ם: מוסדות</th>
-                <th className="py-2.5 text-left font-medium">מחוז י-ם: נבחנים</th>
+                <th className="py-2.5 text-left font-medium">
+                  {isCustomDataset ? 'מחוז י-ם: נבחנים' : 'מחוז י-ם: נבחנים (% לראשונה)'}
+                </th>
                 <th className="py-2.5 text-left font-medium">מחוז י-ם: מצטיינים 85+</th>
                 <th className="py-2.5 text-left font-medium">מחוז י-ם: ממוצע (פער)</th>
               </tr>
@@ -864,6 +1196,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {ALL_QUESTIONNAIRES.map((q: QuestionnaireCode) => {
                 const m = manhiSummary.byQ[q];
                 const d = districtSummary.byQ[q];
+                const mStatus = FIRST_TIME_EXAM_STATUS.manhi[q];
+                const dStatus = FIRST_TIME_EXAM_STATUS.jerusalem_district[q];
                 const meta = QUESTIONNAIRE_META[q];
                 const isGrade11 = meta.gradeLevel === 'יא';
                 return (
@@ -878,7 +1212,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       </span>
                     </td>
                     <td className="py-2.5 text-left">{m.schoolCount}</td>
-                    <td className="py-2.5 text-left">{m.totalExaminees.toLocaleString('he-IL')}</td>
+                    <td className="py-2.5 text-left">
+                      {m.totalExaminees.toLocaleString('he-IL')}
+                      {!isCustomDataset && (
+                        <span className="text-[11px] text-slate-400"> ({mStatus.firstTimePct}%)</span>
+                      )}
+                    </td>
                     <td className="py-2.5 text-left font-semibold text-blue-700">
                       {m.total85_100.toLocaleString('he-IL')} ({formatPct(m.pct85_100)})
                     </td>
@@ -887,7 +1226,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       <span className="text-slate-400">({formatSigned(m.weightedGap)})</span>
                     </td>
                     <td className="py-2.5 text-left border-r border-slate-200 pr-4">{d.schoolCount}</td>
-                    <td className="py-2.5 text-left">{d.totalExaminees.toLocaleString('he-IL')}</td>
+                    <td className="py-2.5 text-left">
+                      {d.totalExaminees.toLocaleString('he-IL')}
+                      {!isCustomDataset && (
+                        <span className="text-[11px] text-slate-400"> ({dStatus.firstTimePct}%)</span>
+                      )}
+                    </td>
                     <td className="py-2.5 text-left font-semibold text-teal-700">
                       {d.total85_100.toLocaleString('he-IL')} ({formatPct(d.pct85_100)})
                     </td>

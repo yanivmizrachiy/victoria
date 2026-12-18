@@ -3,10 +3,34 @@
 @layer base {
   :root {
     font-family: "IBM Plex Sans Hebrew", system-ui, -apple-system, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
   }
 
   h1, h2, h3, .font-display {
     font-family: "Rubik", "IBM Plex Sans Hebrew", system-ui, sans-serif;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+
+  /* Prevent automatic viewport zoom on iOS Safari when focusing inputs/selects */
+  @media (max-width: 639px) {
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 
   .font-mono-num {
@@ -17,6 +41,15 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media print {

@@ -181,7 +181,28 @@ export function exportAuthorityWorkbook(
       'פער בחינה-שנתי': roundOrBlank(s.weightedGap),
     };
   });
-  const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+  const formatSheet = (
+    rows: Record<string, string | number | null | undefined>[]
+  ): XLSX.WorkSheet => {
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!views'] = [{ rightToLeft: true }];
+    if (rows.length > 0) {
+      const keys = Object.keys(rows[0]);
+      ws['!cols'] = keys.map((k) => {
+        let maxLen = k.length;
+        for (const row of rows) {
+          const v = row[k];
+          if (v !== null && v !== undefined) {
+            maxLen = Math.max(maxLen, String(v).length);
+          }
+        }
+        return { wch: Math.min(38, Math.max(10, maxLen + 3)) };
+      });
+    }
+    return ws;
+  };
+
+  const wsSummary = formatSheet(summaryRows);
   XLSX.utils.book_append_sheet(wb, wsSummary, 'סיכום כללי');
 
   // Helper to build Questionnaire Sheet with cross-references
@@ -227,7 +248,7 @@ export function exportAuthorityWorkbook(
         }
         return base;
       });
-    return XLSX.utils.json_to_sheet(rows);
+    return formatSheet(rows);
   };
 
   XLSX.utils.book_append_sheet(wb, buildQSheet('35371'), 'מצטייני 371 (3 יחל יא)');
@@ -267,7 +288,7 @@ export function exportAuthorityWorkbook(
     });
   XLSX.utils.book_append_sheet(
     wb,
-    XLSX.utils.json_to_sheet(consolidatedRows),
+    formatSheet(consolidatedRows),
     'מבט מוסדי משולב יא'
   );
 
@@ -292,7 +313,7 @@ export function exportAuthorityWorkbook(
     }));
   XLSX.utils.book_append_sheet(
     wb,
-    XLSX.utils.json_to_sheet(g12Rows),
+    formatSheet(g12Rows),
     'שאלוני יב (372-472-572)'
   );
 
@@ -300,6 +321,96 @@ export function exportAuthorityWorkbook(
   const fileName = `דוח_בגרות_מתמטיקה_2026_${fileSlug}.xlsx`;
   XLSX.writeFile(wb, fileName);
   void getAuthorityLabel(authority);
+}
+
+export function exportWatchlistWorkbook(
+  allRecords: BagrutRecord[],
+  authority: AuthorityKey,
+  selectedSchoolCodes: string[]
+): void {
+  const codeSet = new Set(selectedSchoolCodes);
+  const profiles = buildSchoolProfiles(allRecords, authority).filter((p) =>
+    codeSet.has(p.schoolCode)
+  );
+  if (profiles.length === 0) return;
+
+  const wb = XLSX.utils.book_new();
+  wb.Workbook = { Views: [{ RTL: true }] };
+
+  const consolidatedRows = profiles
+    .sort((a, b) => b.total11HighAchievers371_471 - a.total11HighAchievers371_471)
+    .map((p) => {
+      const r3 = p.byQ['35371'];
+      const r4 = p.byQ['35471'];
+      const r5 = p.byQ['35571'];
+      return {
+        'סמל מוסד': p.schoolCode,
+        'שם מוסד': p.schoolName,
+        'יישוב': p.city,
+        'מחוז': p.district,
+        'לאום': p.sector,
+        'זיקה': p.affiliation,
+        'סה"כ נבחני י"א': p.total11Examinees,
+        'מצטייני 371+471 (פוטנציאל עלייה)': p.total11HighAchievers371_471,
+        '371 נבחנים': r3?.examinees ?? 0,
+        '371 מצטיינים (85+)': r3?.count85_100 ?? 0,
+        '371 % מצטיינים': r3 ? roundOrBlank(r3.pct85_100 * 100, 1) : '',
+        '371 ממוצע בחינה': r3 ? roundOrBlank(r3.examAvg, 1) : '',
+        '471 נבחנים': r4?.examinees ?? 0,
+        '471 מצטיינים (85+)': r4?.count85_100 ?? 0,
+        '471 % מצטיינים': r4 ? roundOrBlank(r4.pct85_100 * 100, 1) : '',
+        '471 ממוצע בחינה': r4 ? roundOrBlank(r4.examAvg, 1) : '',
+        '571 נבחנים': r5?.examinees ?? 0,
+        '571 מצטיינים (85+)': r5?.count85_100 ?? 0,
+        '571 % מצטיינים': r5 ? roundOrBlank(r5.pct85_100 * 100, 1) : '',
+      };
+    });
+
+  const ws = XLSX.utils.json_to_sheet(consolidatedRows);
+  ws['!views'] = [{ rightToLeft: true }];
+  if (consolidatedRows.length > 0) {
+    const keys = Object.keys(consolidatedRows[0]);
+    ws['!cols'] = keys.map((k) => {
+      let maxLen = k.length;
+      for (const row of consolidatedRows) {
+        const v = row[k as keyof typeof row];
+        if (v !== null && v !== undefined) {
+          maxLen = Math.max(maxLen, String(v).length);
+        }
+      }
+      return { wch: Math.min(38, Math.max(10, maxLen + 3)) };
+    });
+  }
+
+  XLSX.utils.book_append_sheet(wb, ws, 'מוסדות נבחרים למעקב');
+
+  const fileSlug = authority === 'manhi' ? 'מנחי_העיר_ירושלים' : 'מחוז_ירושלים';
+  XLSX.writeFile(wb, `מוסדות_למעקב_${fileSlug}_2026.xlsx`);
+}
+
+export function exportFilteredTableToXlsx(
+  rows: Record<string, string | number | null | undefined>[],
+  sheetName: string,
+  filename: string
+): void {
+  if (rows.length === 0) return;
+  const wb = XLSX.utils.book_new();
+  wb.Workbook = { Views: [{ RTL: true }] };
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!views'] = [{ rightToLeft: true }];
+  const keys = Object.keys(rows[0]);
+  ws['!cols'] = keys.map((k) => {
+    let maxLen = k.length;
+    for (const row of rows) {
+      const v = row[k];
+      if (v !== null && v !== undefined) {
+        maxLen = Math.max(maxLen, String(v).length);
+      }
+    }
+    return { wch: Math.min(38, Math.max(10, maxLen + 3)) };
+  });
+  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+  XLSX.writeFile(wb, filename);
 }
 
 export function exportRowsToCsv(

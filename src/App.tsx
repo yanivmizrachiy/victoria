@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import rawDataset from './data/bagrut2026.json';
 import {
   ActiveTab,
@@ -18,6 +18,16 @@ import { Upload } from 'lucide-react';
 
 const DEFAULT_RECORDS = rawDataset.records as BagrutRecord[];
 
+function readWatchlist(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function App() {
   const [records, setRecords] = useState<BagrutRecord[]>(DEFAULT_RECORDS);
   const [datasetLabel, setDatasetLabel] = useState<string>(rawDataset.source);
@@ -27,6 +37,42 @@ export default function App() {
   const [activeAuthority, setActiveAuthority] = useState<AuthorityKey>('manhi');
   const [selectedSchool, setSelectedSchool] = useState<SchoolProfile | null>(null);
   const [isUploadOpen, setIsUploadOpen] = useState<boolean>(false);
+
+  const [manhiWatchlist, setManhiWatchlist] = useState<string[]>(() =>
+    readWatchlist('bagrut2026_watchlist_manhi')
+  );
+  const [districtWatchlist, setDistrictWatchlist] = useState<string[]>(() =>
+    readWatchlist('bagrut2026_watchlist_district')
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('bagrut2026_watchlist_manhi', JSON.stringify(manhiWatchlist));
+    } catch {
+      // ignore storage errors
+    }
+  }, [manhiWatchlist]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('bagrut2026_watchlist_district', JSON.stringify(districtWatchlist));
+    } catch {
+      // ignore storage errors
+    }
+  }, [districtWatchlist]);
+
+  const activeWatchlist =
+    activeAuthority === 'manhi' ? manhiWatchlist : districtWatchlist;
+
+  const handleToggleWatchlist = (schoolCode: string) => {
+    const setter =
+      activeAuthority === 'manhi' ? setManhiWatchlist : setDistrictWatchlist;
+    setter((prev) =>
+      prev.includes(schoolCode)
+        ? prev.filter((c) => c !== schoolCode)
+        : [...prev, schoolCode]
+    );
+  };
 
   const manhiSummary = useMemo(
     () => computeAuthoritySummary(records, 'manhi'),
@@ -65,17 +111,17 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-dvh bg-slate-50 text-slate-900">
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="no-print border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
+      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:gap-8 sm:py-3.5 sm:px-6">
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
               setActiveTab('overview');
             }}
-            className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 sm:text-lg"
+            className="font-display text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 sm:text-lg"
           >
             בגרות מתמטיקה 2026
           </a>
@@ -107,16 +153,20 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsUploadOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer sm:px-3.5 sm:py-2"
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>טעינת קבצי אקסל</span>
+              <span className="hidden sm:inline">טעינת קבצי אקסל</span>
+              <span className="sm:hidden">טעינת אקסל</span>
             </button>
           </div>
         </div>
 
-        {/* Mobile navigation row */}
-        <div className="flex items-center gap-4 overflow-x-auto border-t border-slate-100 px-4 py-2 md:hidden">
+        {/* Mobile & Small Tablet navigation row */}
+        <nav
+          aria-label="ניווט ראשי לנייד"
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 px-3 py-1.5 md:hidden"
+        >
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -124,41 +174,44 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`py-1 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`min-h-9 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-blue-700 underline underline-offset-4'
-                    : 'text-slate-600'
+                    ? 'bg-blue-50 font-semibold text-blue-800'
+                    : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 {item.label}
               </button>
             );
           })}
-        </div>
+        </nav>
       </header>
 
       {/* Workspace Toolbar: Strict Authority Selector (מנח"י vs מחוז ירושלים) */}
       {activeTab !== 'reports' && (
         <div className="no-print border-b border-slate-200 bg-slate-100/70">
-          <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-medium text-slate-600">
-                בחירת יחידת ניתוח נפרדת:
+          <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
+              <span className="text-xs font-medium text-slate-600 shrink-0">
+                יחידת ניתוח נפרדת:
               </span>
-              <div className="inline-flex items-center gap-1 rounded-lg bg-slate-200/80 p-1">
+              <div className="grid w-full grid-cols-2 gap-1 rounded-lg bg-slate-200/80 p-1 sm:inline-flex sm:w-auto sm:items-center">
                 <button
                   type="button"
                   onClick={() => {
                     setActiveAuthority('manhi');
                     setSelectedSchool(null);
                   }}
-                  className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-9 rounded-md px-2.5 py-1.5 text-center text-xs font-semibold transition-colors cursor-pointer sm:px-3.5 sm:whitespace-nowrap sm:shrink-0 ${
                     activeAuthority === 'manhi'
                       ? 'bg-blue-700 text-white shadow-xs'
                       : 'text-slate-700 hover:text-slate-900'
                   }`}
                 >
-                  מנח״י — העיר ירושלים ({manhiSummary.totalUniqueSchools} מוסדות)
+                  <span className="sm:hidden">מנח״י ({manhiSummary.totalUniqueSchools})</span>
+                  <span className="hidden sm:inline">
+                    מנח״י — העיר ירושלים ({manhiSummary.totalUniqueSchools} מוסדות)
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -166,18 +219,21 @@ export default function App() {
                     setActiveAuthority('jerusalem_district');
                     setSelectedSchool(null);
                   }}
-                  className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-9 rounded-md px-2.5 py-1.5 text-center text-xs font-semibold transition-colors cursor-pointer sm:px-3.5 sm:whitespace-nowrap sm:shrink-0 ${
                     activeAuthority === 'jerusalem_district'
                       ? 'bg-teal-700 text-white shadow-xs'
                       : 'text-slate-700 hover:text-slate-900'
                   }`}
                 >
-                  מחוז ירושלים ({districtSummary.totalUniqueSchools} מוסדות)
+                  <span className="sm:hidden">מחוז י-ם ({districtSummary.totalUniqueSchools})</span>
+                  <span className="hidden sm:inline">
+                    מחוז ירושלים ({districtSummary.totalUniqueSchools} מוסדות)
+                  </span>
                 </button>
               </div>
             </div>
 
-            <div className="text-xs text-slate-500">
+            <div className="truncate text-[11px] text-slate-500 sm:text-xs">
               מקור נתונים: <span className="font-medium text-slate-700">{datasetLabel}</span>
             </div>
           </div>
@@ -190,6 +246,7 @@ export default function App() {
           <OverviewView
             records={records}
             activeAuthority={activeAuthority}
+            isCustomDataset={isCustomDataset}
             manhiSummary={manhiSummary}
             districtSummary={districtSummary}
             onSelectSchool={setSelectedSchool}
@@ -204,6 +261,8 @@ export default function App() {
             records={records}
             activeAuthority={activeAuthority}
             questionnaire="35371"
+            watchlistCodes={activeWatchlist}
+            onToggleWatchlist={handleToggleWatchlist}
             onSelectSchool={setSelectedSchool}
             onExportAuthority={handleExportAuthority}
           />
@@ -215,6 +274,8 @@ export default function App() {
             records={records}
             activeAuthority={activeAuthority}
             questionnaire="35471"
+            watchlistCodes={activeWatchlist}
+            onToggleWatchlist={handleToggleWatchlist}
             onSelectSchool={setSelectedSchool}
             onExportAuthority={handleExportAuthority}
           />
@@ -222,8 +283,11 @@ export default function App() {
 
         {activeTab === 'consolidated' && (
           <ConsolidatedSchoolView
+            key={`consolidated-${activeAuthority}`}
             records={records}
             activeAuthority={activeAuthority}
+            watchlistCodes={activeWatchlist}
+            onToggleWatchlist={handleToggleWatchlist}
             onSelectSchool={setSelectedSchool}
             onExportAuthority={handleExportAuthority}
           />
@@ -234,6 +298,11 @@ export default function App() {
             records={records}
             manhiSummary={manhiSummary}
             districtSummary={districtSummary}
+            manhiWatchlist={manhiWatchlist}
+            districtWatchlist={districtWatchlist}
+            onClearWatchlist={(auth) =>
+              auth === 'manhi' ? setManhiWatchlist([]) : setDistrictWatchlist([])
+            }
           />
         )}
       </main>
@@ -242,7 +311,15 @@ export default function App() {
       <footer className="no-print border-t border-slate-200 bg-white py-5">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <span>
-            ניתוח נתוני בגרות במתמטיקה (קיץ 2026) · הפרדה מלאה בין מנח״י למחוז ירושלים
+            ניתוח נתוני בגרות במתמטיקה (קיץ 2026) · הפרדה מלאה בין מנח״י למחוז ירושלים ·{' '}
+            <a
+              href="https://drive.google.com/drive/folders/1iucanmLBX-bmp7h0FDM5rFUBtNyspRh3?usp=sharing"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-700 hover:underline"
+            >
+              תיקיית המקור בדרייב
+            </a>
           </span>
           <span>
             חישוב כמות מצטיינים מבוסס על אחוז 85–100% כפול מס׳ הנבחנים בכל מוסד (לחיצה על שורה פותחת תיק מוסד מלא)
@@ -253,6 +330,9 @@ export default function App() {
       {/* School Deep-Dive Drawer */}
       <SchoolDrawer
         profile={selectedSchool}
+        authoritySummary={activeAuthority === 'manhi' ? manhiSummary : districtSummary}
+        isWatchlisted={selectedSchool ? activeWatchlist.includes(selectedSchool.schoolCode) : false}
+        onToggleWatchlist={handleToggleWatchlist}
         onClose={() => setSelectedSchool(null)}
       />
 

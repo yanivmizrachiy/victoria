@@ -35,6 +35,29 @@ export const GRADE_11_QUESTIONNAIRES: QuestionnaireCode[] = [
   '35571',
 ];
 
+// Extracted from embedded charts in "תמונה מחוזית" sheet of the 6 source Excel files
+export const FIRST_TIME_EXAM_STATUS: Record<
+  AuthorityKey,
+  Record<QuestionnaireCode, { firstTimePct: number; repeatPct: number }>
+> = {
+  manhi: {
+    '35371': { firstTimePct: 86, repeatPct: 14 },
+    '35471': { firstTimePct: 91, repeatPct: 9 },
+    '35571': { firstTimePct: 87, repeatPct: 13 },
+    '35372': { firstTimePct: 88, repeatPct: 12 },
+    '35472': { firstTimePct: 95, repeatPct: 5 },
+    '35572': { firstTimePct: 95, repeatPct: 5 },
+  },
+  jerusalem_district: {
+    '35371': { firstTimePct: 99, repeatPct: 1 },
+    '35471': { firstTimePct: 95, repeatPct: 5 },
+    '35571': { firstTimePct: 84, repeatPct: 16 },
+    '35372': { firstTimePct: 97, repeatPct: 3 },
+    '35472': { firstTimePct: 97, repeatPct: 3 },
+    '35572': { firstTimePct: 96, repeatPct: 4 },
+  },
+};
+
 export function getAuthorityLabel(authority: AuthorityKey): string {
   return authority === 'manhi'
     ? 'מנח"י (העיר ירושלים)'
