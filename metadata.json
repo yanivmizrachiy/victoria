@@ -1,6 +1,5 @@
 {
   "name": "מנתח בגרות מתמטיקה 2026 — מנח\"י ומחוז ירושלים",
   "description": "מערכת תחקור עומק לנתוני בגרות במתמטיקה (קיץ 2026) עם הפרדה מלאה בין מנח\"י למחוז ירושלים וזיהוי פוטנציאל קידום בשאלונים 371, 471 ו-571.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "requestFramePermissions": []
 }
