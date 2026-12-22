@@ -16,7 +16,6 @@ export interface BagrutRecord {
   district: string; // 'העיר ירושלים' or 'ירושלים'
   authority: AuthorityKey;
   examinees: number;
-  examineesShare: number | null;
   multiYearExamineesAvg: number | null;
   examAvg: number | null;
   multiYearExamAvg: number | null;

@@ -101,7 +101,6 @@ export async function parseUploadedExcelFiles(
           district,
           authority,
           examinees,
-          examineesShare: toNum(row['אחוז הנבחנים']),
           multiYearExamineesAvg: toNum(row["ממוצע רב שנתי מס' נבחנים"]),
           examAvg: toNum(row['ממוצע ציון בחינה']),
           multiYearExamAvg: toNum(
