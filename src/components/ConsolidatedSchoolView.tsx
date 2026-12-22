@@ -183,6 +183,18 @@ export const ConsolidatedSchoolView: React.FC<ConsolidatedSchoolViewProps> = ({
           <p className="mt-1 text-sm text-slate-600">
             הצלבת כל רמות הלימוד של כל מוסד בשורה אחת: היקף תלמידים ב-3, 4 ו-5 יח״ל ומוקדי פוטנציאל הקידום המצטבר.
           </p>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-600">
+            <span className="font-medium text-slate-500">מקרא תמהיל רמות:</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-amber-500" />3 יח״ל (371)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-blue-600" />4 יח״ל (471)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-emerald-600" />5 יח״ל (571)
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
